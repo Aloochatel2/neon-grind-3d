@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>APOORV'S CITY</title>
+<style>
+:root{--glass:rgba(12,20,34,.78);--line:rgba(255,255,255,.18)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9abbd0;font-family:Inter,system-ui,Arial;color:#fff;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+.hud{position:fixed;z-index:3;pointer-events:none}.glass{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);box-shadow:0 8px 28px #06101d55;border-radius:17px}
+#brand{top:12px;left:12px;padding:10px 14px;min-width:180px}
+#brand strong{display:block;font-size:14px;letter-spacing:.7px}#brand small{display:block;color:#c2d2e4;font-size:10px;margin-top:3px;letter-spacing:1.2px}
+#weather{top:12px;right:12px;padding:9px 12px;text-align:right;font-size:11px;color:#d7e6f6;line-height:1.45}
+#toast{position:fixed;z-index:4;top:78px;left:50%;transform:translateX(-50%);padding:7px 12px;border-radius:30px;background:#111c2dcc;font-size:11px;color:#e8f1fb;white-space:nowrap;pointer-events:none}
+button{color:#fff;background:rgba(13,26,45,.84);border:1px solid #ffffff42;border-radius:15px;box-shadow:0 7px 18px #06101d55;font-weight:800;touch-action:none;backdrop-filter:blur(10px)}
+button:active,.pressed{background:#1777c9}
+#pad{position:fixed;z-index:5;left:14px;bottom:20px;width:142px;height:126px}
+.ctrl{position:absolute;width:44px;height:44px;padding:0;font-size:18px}
+#up{left:49px;top:0}#down{left:49px;bottom:0}#left{left:0;top:41px}#right{right:0;top:41px}
+#actions{position:fixed;z-index:5;right:14px;bottom:20px;display:flex;flex-direction:column;gap:9px}
+.action{min-width:112px;padding:13px 12px;font-size:11px}
+#hint{position:fixed;z-index:2;bottom:7px;left:50%;transform:translateX(-50%);font-size:9px;color:#ffffffc9;background:#0b1727a8;padding:5px 10px;border-radius:20px;white-space:nowrap;pointer-events:none}
+@media(min-width:700px){#pad{left:25px;bottom:25px}#actions{right:25px;bottom:25px}.action{font-size:13px;padding:15px 18px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="brand" class="hud glass"><strong>🧸 APOORV'S CITY</strong><small>OPEN WORLD • CITY LIFE</small></div>
+<div id="weather" class="hud glass">☀️ CLEAR SKIES<br><span style="opacity:.7">CITY DISTRICT 01</span></div>
+<div id="toast">Welcome home. Explore your city!</div>
+<div id="pad">
+<button class="ctrl" id="up">▲</button><button class="ctrl" id="down">▼</button>
+<button class="ctrl" id="left">◀</button><button class="ctrl" id="right">▶</button>
+</div>
+<div id="actions">
+<button class="action" id="vehicle">🚗 ENTER VEHICLE</button>
+<button class="action" id="jump">⬆ JUMP</button>
+<button class="action" id="reset">↻ RESET</button>
+</div>
+<div id="hint">MOVE • EXPLORE • DRIVE AROUND</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const root=document.getElementById('game'),scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bc2dc);scene.fog=new THREE.Fog(0x9bc2dc,100,310);
+const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,600);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe5f4ff,0x5a665f,2.0));
+const sun=new THREE.DirectionalLight(0xffe4bd,2.6);sun.position.set(-55,95,45);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.camera.left=-100;sun.shadow.camera.right=100;sun.shadow.camera.top=100;sun.shadow.camera.bottom=-100;scene.add(sun);
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const mats={
+asphalt:mat(0x303a45),side:mat(0xc1c5c4),grass:mat(0x66835f),white:mat(0xf2eee0),
+glass:mat(0x294a60,.24,.25),darkglass:mat(0x193447,.2,.25),metal:mat(0x414c56,.42,.5),
+trunk:mat(0x63432e),leaf:mat(0x39764a),roof:mat(0x525c66)
+};
+function mesh(g,m,x,y,z,parent=scene){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function box(w,h,d,m,x,y,z,parent=scene){return mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,parent)}
+// Ground and connected streets
+mesh(new THREE.PlaneGeometry(520,520),mats.grass,0,-.16,0).rotation.x=-Math.PI/2;
+function road(x,z,w,d){box(w,.16,d,mats.asphalt,x,.02,z)}
+for(let p=-160;p<=160;p+=40){road(p,0,12,360);road(0,p,360,12)}
+// Pavements, lane dashes and crossings
+for(let p=-160;p<=160;p+=40){
+ for(let side of [-1,1]){box(2,.22,360,mats.side,p+side*7,.02,0);box(360,.22,2,mats.side,0,.02,p+side*7)}
+ for(let t=-165;t<165;t+=13){box(.16,.035,5,mats.white,p,.115,t);box(5,.035,.16,mats.white,t,.115,p)}
+}
+// building blocks with varied facades
+const facades=[0xc4cbd0,0xaebdc6,0xd1c5b5,0x9eafb8,0xb7b5b0,0x8da3ad,0xd2d6d2];
+function building(x,z,w,d,h,idx){
+ let base=mat(facades[idx%facades.length]),b=box(w,h,d,base,x,h/2,z);
+ box(w+.25,.35,d+.25,mats.roof,x,h+.17,z);
+ // ground-floor storefront
+ box(w+.03,3.4,d+.04,mat(0x46515a),x,1.8,z);
+ // window grids on all visible sides
+ let wm=idx%3===0?mat(0x24475b,.2,.35):mats.glass;
+ let floors=Math.floor((h-5)/4);
+ for(let f=0;f<floors;f++){
+  let y=4.3+f*4;
+  for(let xx=-w/2+1.6;xx<w/2-1;xx+=3.2){
+   box(1.65,2.05,.09,wm,x+xx,y,z+d/2+.055);
+   box(1.65,2.05,.09,wm,x+xx,y,z-d/2-.055);
+  }
+  for(let zz=-d/2+1.5;zz<d/2-1;zz+=3){
+   box(.09,2.05,1.55,wm,x+w/2+.055,y,z+zz);
+   box(.09,2.05,1.55,wm,x-w/2-.055,y,z+zz);
+  }
+ }
+ // awning and entrance
+ box(w*.65,.16,1.1,mat(idx%2?0x247d9b:0xb45c45),x,3.6,z+d/2+.55);
+ box(1.35,2.6,.14,mats.darkglass,x,1.35,z+d/2+.08);
+ // rooftop details
+ if(h>23){box(3,1.3,3,mat(0x707a80),x-w*.18,h+.9,z);box(1.1,2.2,1.1,mat(0x65717a),x+w*.2,h+1.1,z-d*.15)}
+}
+let seed=73;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+for(let gx=-3;gx<=3;gx++)for(let gz=-3;gz<=3;gz++){
+ if(gx===0&&gz===0)continue;
+ const cx=gx*40,cz=gz*40;
+ for(let k=0;k<3;k++){
+  let x=cx+(k-1)*10+(rnd()-.5)*2,z=cz+(rnd()-.5)*10;
+  building(x,z,7+rnd()*3,8+rnd()*4,14+rnd()*43,Math.floor(rnd()*facades.length));
+ }
+}
+// central plaza and landscaped park
+box(29,.25,29,mat(0x7e9a69),0,.08,40);
+box(9,.25,9,mat(0x2d9db5,.25),0,.3,40);
+mesh(new THREE.CylinderGeometry(4.2,4.2,.22,40),mat(0x8bd5df,.2,.2),0,.52,40);
+mesh(new THREE.CylinderGeometry(2.5,2.5,.12,32),mat(0x36b7d4,.18),0,.68,40);
+function tree(x,z,s=1){mesh(new THREE.CylinderGeometry(.22*s,.32*s,2.3*s,9),mats.trunk,x,1.15*s,z);let crown=mesh(new THREE.SphereGeometry(1.45*s,12,10),mats.leaf,x,3*s,z);crown.scale.y=1.15}
+for(let x=-11;x<=11;x+=5){tree(x,28,.95);tree(x,52,.95)}
+// Street lamps
+function lamp(x,z){box(.14,5,.14,mats.metal,x,2.5,z);box(1.2,.12,.14,mats.metal,x+.48,4.9,z);mesh(new THREE.SphereGeometry(.2,10,8),mat(0xffe6a6,.3),x+1,4.8,z)}
+for(let p=-140;p<=140;p+=40){lamp(p+9,-15);lamp(p-9,15)}
+// decorative roadside parked cars
+function makeCar(color=0x1c83c5){
+ const g=new THREE.Group(),paint=mat(color,.3,.35),windowMat=mat(0x203e50,.18,.3),tire=mat(0x171b20,.9);
+ box(2.15,.72,4.1,paint,0,.78,0,g);box(1.62,.78,2.05,windowMat,0,1.48,-.2,g);
+ box(.72,.18,.12,mat(0xf8e5bd),-.62,.7,2.08,g);box(.72,.18,.12,mat(0xf8e5bd),.62,.7,2.08,g);
+ for(let x of [-1.05,1.05])for(let z of [-1.35,1.35]){let w=mesh(new THREE.CylinderGeometry(.38,.38,.22,18),tire,x,.42,z,g);w.rotation.z=Math.PI/2}
+ return g;
+}
+for(let i=0;i<9;i++){let c=makeCar([0xb64e43,0xd7d9dd,0x1e7b9e,0x333c48,0xc6a34b][i%5]);c.position.set(i%2?10:-10,0,-105+i*25);c.rotation.y=i%2?Math.PI:0;scene.add(c)}
+// Player character, with shaped body, hair, face and limbs
+const player=new THREE.Group();scene.add(player);
+const skin=mat(0xd9a17d),shirt=mat(0x1768b5),pants=mat(0x252d39),shoe=mat(0xf1f1eb),hair=mat(0x28201c),eye=mat(0x191919);
+function limb(parent,r1,r2,len,m,x,y,z){let o=mesh(new THREE.CapsuleGeometry(r1,len,4,8),m,x,y,z,parent);return o}
+box(.8,.95,.43,shirt,0,1.55,0,player);
+mesh(new THREE.SphereGeometry(.31,18,14),skin,0,2.28,.02,player);
+mesh(new THREE.SphereGeometry(.32,18,12,0,Math.PI*2,0,Math.PI*.58),hair,0,2.38,0,player);
+box(.18,.12,.12,skin,-.34,2.27,0,player);box(.18,.12,.12,skin,.34,2.27,0,player);
+box(.055,.07,.035,eye,-.11,2.3,.3,player);box(.055,.07,.035,eye,.11,2.3,.3,player);
+let armL=limb(player,.13,.13,.57,shirt,-.54,1.55,0),armR=limb(player,.13,.13,.57,shirt,.54,1.55,0);
+let legL=limb(player,.16,.16,.65,pants,-.22,.62,0),legR=limb(player,.16,.16,.65,pants,.22,.62,0);
+box(.34,.17,.5,shoe,-.22,.12,.08,player);box(.34,.17,.5,shoe,.22,.12,.08,player);
+const car=makeCar(0x1689df);car.position.set(8,0,8);scene.add(car);
+let inCar=false,heading=0,vel=0,jumpV=0,playerY=0;
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '&&!inCar&&playerY===0)jumpV=7});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const dirs={up:'forward',down:'back',left:'left',right:'right'};
+for(const id in dirs){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys['touch_'+dirs[id]]=true;el.classList.add('pressed')});for(let ev of ['pointerup','pointercancel','pointerleave'])el.addEventListener(ev,()=>{keys['touch_'+dirs[id]]=false;el.classList.remove('pressed')})}
+function say(t){let el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.style.opacity=0,2400)}
+document.getElementById('jump').onclick=()=>{if(!inCar&&playerY===0)jumpV=7};
+document.getElementById('vehicle').onclick=()=>{if(!inCar&&player.position.distanceTo(car.position)<5){inCar=true;player.visible=false;document.getElementById('vehicle').textContent='🚶 EXIT VEHICLE';say('You are driving. Enjoy the ride!')}else if(inCar){inCar=false;player.visible=true;player.position.copy(car.position).add(new THREE.Vector3(3,0,0));document.getElementById('vehicle').textContent='🚗 ENTER VEHICLE';say('Back on the streets!')}else say('Walk closer to the blue car first.')};
+document.getElementById('reset').onclick=()=>{inCar=false;player.visible=true;player.position.set(0,0,0);car.position.set(8,0,8);heading=0;vel=0;playerY=0;jumpV=0;document.getElementById('vehicle').textContent='🚗 ENTER VEHICLE';say('Back to the city centre.')};
+const clock=new THREE.Clock();
+function down(...a){return a.some(k=>keys[k])}
+function animate(){
+ requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+ let f=(down('w','arrowup','touch_forward')?1:0)-(down('s','arrowdown','touch_back')?1:0);
+ let t=(down('a','arrowleft','touch_left')?1:0)-(down('d','arrowright','touch_right')?1:0);
+ if(inCar){heading+=t*dt*1.75;vel+=f*18*dt;vel*=Math.pow(.95,dt*60);vel=THREE.MathUtils.clamp(vel,-9,22);car.rotation.y=heading;car.position.x+=Math.sin(heading)*vel*dt;car.position.z+=Math.cos(heading)*vel*dt;car.position.x=THREE.MathUtils.clamp(car.position.x,-165,165);car.position.z=THREE.MathUtils.clamp(car.position.z,-165,165)}
+ else{
+  if(f||t){heading+=t*dt*2.3;let speed=7.5;player.position.x+=Math.sin(heading)*f*speed*dt;player.position.z+=Math.cos(heading)*f*speed*dt;player.rotation.y=heading}
+  jumpV-=18*dt;playerY=Math.max(0,playerY+jumpV*dt);if(playerY===0)jumpV=0;player.position.y=playerY;
+ }
+ const target=inCar?car.position:player.position,h=inCar?heading:player.rotation.y;
+ const offset=new THREE.Vector3(-Math.sin(h)*10,7.1,-Math.cos(h)*10);
+ camera.position.lerp(new THREE.Vector3(target.x+offset.x,target.y+offset.y+1,target.z+offset.z),1-Math.pow(.001,dt));
+ camera.lookAt(target.x,target.y+1.35,target.z);
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
